@@ -1,41 +1,65 @@
 # Helpdesk CI
 
-Учебный сервис регистрации заявок в техническую поддержку. Дисциплина 3253.ДЕВ.F.26О DevOps, КТ 3.
+Учебный HTTP-сервис регистрации обращений в IT-поддержку. Пример проблемы: корпоративный сервис недоступен, поэтому обращению нужен приоритет `critical` со сроком реакции 15 минут.
 
-## Инструменты
+## Данные для сдачи
 
-Node.js 22 (не ниже 22.13), npm, Git, Docker Desktop с интеграцией Ubuntu/WSL либо Docker Desktop для macOS. Команды выполняются в Bash.
+- ФИО: **Абдулкеримов Али Арсенович**
+- Группа: **3р1**
+- Репозиторий GitHub: [XzSuven/DevOps-cp3](https://github.com/XzSuven/DevOps-cp3)
+- PR `feature/pipeline` → `develop`: [PR #1](https://github.com/XzSuven/DevOps-cp3/pull/1)
+- PR `feature/critical-priority` → `develop`: [PR #2](https://github.com/XzSuven/DevOps-cp3/pull/2)
+- Красный запуск Actions для critical до исправления: [красный run #3](https://github.com/XzSuven/DevOps-cp3/actions/runs/49152349738)
+- Зелёный запуск Actions после исправления: [зелёный run #4](https://github.com/XzSuven/DevOps-cp3/actions/runs/49152477765)
+- PR `release/1.0.0` → `main`: [PR #4](https://github.com/XzSuven/DevOps-cp3/pull/4)
+- PR `release/1.0.0` → `develop`: [PR #3](https://github.com/XzSuven/DevOps-cp3/pull/3)
+- Полный SHA коммита выпуска в `main`: будет добавлен после merge в main
+- Опубликованный пакет GHCR: будет добавлен после публикации образа
 
-## Проверки
+Release PR ссылки, полный SHA и адрес опубликованного GHCR-образа будут внесены отдельным commit после создания этих реальных объектов.
 
-```
+## Локальный запуск
+
+Нужны Node.js 22.13+ и Docker Compose. Выполняйте команды из корня проекта в Bash.
+
+```bash
 npm ci
 npm run lint
 npm test
+docker compose up -d --build --wait
+curl -f http://localhost:3000/health
+curl -f -H 'Content-Type: application/json' -d '{"title":"Corporate service unavailable","priority":"critical"}' http://localhost:3000/tickets
+curl -f http://localhost:3000/tickets
+docker compose down
+```
+
+Ожидаемый ответ на создание critical-заявки содержит `"priority":"critical"` и `"response_minutes":15`. Именованный том `helpdesk_data` сохраняет локальную базу. Для сброса данных потребуется отдельно удалить этот том; не используйте `down -v`, если хотите сохранить заявки.
+
+## Интеграционные тесты с PostgreSQL
+
+Используется отдельная одноразовая база `helpdesk_test` на порту 55432. Рабочая БД `helpdesk` не затрагивается.
+
+```bash
 docker compose -f compose.test.yaml up -d --wait
 DB_NAME=helpdesk_test DB_PORT=55432 npm run test:integration
 docker compose -f compose.test.yaml down
 ```
 
-Интеграционные тесты обращаются к настоящей отдельной БД helpdesk_test. Рабочая база helpdesk не затрагивается.
+Интеграционные тесты поднимают HTTP API, проверяют health, создание заявки, ответ API и сохранённую SQL-запись. Защитная проверка не позволяет запустить их с именем рабочей базы.
 
-## Локальный запуск
+## CI/CD
 
-```
-docker compose up -d --build --wait
-curl -f http://localhost:3000/health
-curl -f -H 'Content-Type: application/json' -d '{"title":"VPN does not connect","priority":"high"}' http://localhost:3000/tickets
-curl -f http://localhost:3000/tickets
-docker compose down
-```
+Workflow находится в `.github/workflows/ci-cd.yml`.
 
-Том helpdesk_data сохраняется. Не используйте down -v. Учебный пароль local_training_only предназначен только для локального стенда и одноразовой БД CI.
+1. `lint` запускает ESLint.
+2. `test` зависит от `lint`, поднимает PostgreSQL 16 с отдельной базой и запускает unit и API/SQL интеграционные тесты.
+3. `build-and-push` зависит от `test` и выполняется только для события `push` в `main`. Он собирает контейнер и публикует в GHCR теги `latest` и полный SHA коммита. GitHub предоставляет `GITHUB_TOKEN` автоматически; секрет вручную не создаётся.
 
-## Контрольная точка
+**CI** автоматически проверяет изменения при push и PR в `main`/`develop`. **Continuous Delivery** здесь — сборка и публикация проверенного контейнера в GHCR после попадания релиза в `main`. **Deployment** — запуск образа в окружении; в этой работе автоматического production-деплоя нет. Образ из GHCR запускается локально вручную с Compose и настоящей БД.
 
-Выберите стартовый проект и выполните Word-инструкцию: создайте Dockerfile, .dockerignore, .github/workflows/ci-cd.yml; добавьте приоритет critical со сроком реакции 15 минут и тесты; пройдите путь feature -> develop -> release -> main через реальные Pull Request.
+Защита `main` и `develop` требует PR и успешные `lint`/`test`. Путь выполнен feature → develop → release → main. Для доказательства бага test-only PR #2 дал красный run #3; после добавления `critical: 15` run #4 прошёл lint, unit и PostgreSQL integration. После выпуска проверьте скачанный SHA-образ командой `docker pull` и локальным запуском; в текущей среде Windows Docker Desktop/WSL недоступны.
 
-В готовом варианте job lint запускает ESLint, test — Jest и настоящие API/SQL-проверки с PostgreSQL. build-and-push публикует образ только после успешных проверок при push в main. При PR и push в develop эта задача пропускается. GITHUB_TOKEN выдаёт GitHub автоматически; создавать PAT для workflow не нужно.
+## Связанные материалы для защиты
 
-Заполните перед сдачей: ФИО, группа, ссылки на PR, упавший и успешный запуски Actions, полный SHA релизного коммита, адрес образа GHCR. Добавьте в README объяснение CI/Delivery/Deployment и порядок проверки опубликованного образа.
+Сохраните реальные подтверждения шести этапов: локальные проверки и Compose; первый PR с зелёными lint/test и пропущенной публикацией; красный PR critical с блокировкой слияния; зелёное исправление; push в main с публикацией SHA/latest и PR релиза; запуск SHA-образа GHCR с ответом API `critical=15`.
 

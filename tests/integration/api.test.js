@@ -46,3 +46,17 @@ test('invalid priority returns 400', async () => {
   expect(res.status).toBe(400);
 });
 
+test('critical ticket receives a 15 minute response time', async () => {
+  const res = await fetch(`${base}/tickets`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Corporate service unavailable', priority: 'critical' })
+  });
+  expect(res.status).toBe(201);
+  const ticket = await res.json();
+  expect(ticket.priority).toBe('critical');
+  expect(ticket.response_minutes).toBe(15);
+  const saved = await pool.query('SELECT priority, response_minutes FROM tickets WHERE id=$1', [ticket.id]);
+  expect(saved.rows[0]).toEqual({ priority: 'critical', response_minutes: 15 });
+});
+
