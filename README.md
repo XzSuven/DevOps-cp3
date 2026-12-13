@@ -11,8 +11,8 @@
 - PR `feature/critical-priority` → `develop`: [PR #2](https://github.com/XzSuven/DevOps-cp3/pull/2)
 - Красный запуск Actions для critical до исправления: [красный run #3](https://github.com/XzSuven/DevOps-cp3/actions/runs/49152349738)
 - Зелёный запуск Actions после исправления: [зелёный run #4](https://github.com/XzSuven/DevOps-cp3/actions/runs/49152477765)
-- PR `release/1.0.0` → `main`: будет добавлена после открытия release PR
-- PR `release/1.0.0` → `develop`: будет добавлена после открытия release PR
+- PR `release/1.0.0` → `main`: [PR #4](https://github.com/XzSuven/DevOps-cp3/pull/4)
+- PR `release/1.0.0` → `develop`: [PR #3](https://github.com/XzSuven/DevOps-cp3/pull/3)
 - Полный SHA коммита выпуска в `main`: будет добавлен после merge в main
 - Опубликованный пакет GHCR: будет добавлен после публикации образа
 
